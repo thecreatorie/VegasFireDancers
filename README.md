@@ -88,6 +88,15 @@ This repository hosts the Vegas Fire Dancers website via **GitHub Pages**.
 ### Update Event Details
 Edit `index.html` and find the `#schedule` section to update day/time/location.
 
+### Update Jam Dates
+Edit the `JAM_DATES` list near the bottom of `index.html` (format `YYYY-MM-DD`). The schedule and the request form both read from it, and past dates drop off on their own.
+
+### Rules
+The jam rules live in the `#rules` section of `index.html`.
+
+### Request Form
+The "Request to Come" form posts to the Google Apps Script in `apps-script-backend.js`, which logs the request and texts Caroline. Setup steps are at the top of that file.
+
 ### Connect Email Signup
 Replace the `onclick` alert in the signup form with your Mailchimp embed code.
 
@@ -98,7 +107,7 @@ Every jam in Las Vegas, NV includes:
 - Designated fuel station away from spin zone
 - First aid supplies including burn care
 - Mandatory safety briefing for new attendees
-- Zero-tolerance policy for alcohol while spinning
+- No alcohol at fire night
 
 ## 📄 License
 
