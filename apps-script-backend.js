@@ -17,7 +17,9 @@
  *    jam, and one photo.
  * 2. It is added to the "Feedback" tab of the same Google Sheet. The tab is created
  *    the first time someone sends feedback, so there is nothing to set up by hand.
- * 3. Caroline gets an email with the feedback, with the photo attached if there is one.
+ * 3. A photo is saved to the "Vegas Fire Dancers Feedback Photos" folder in Google Drive
+ *    and its link goes in the sheet's Photo column.
+ * 4. Caroline gets an email with the feedback, with the photo attached if there is one.
  *    No text is sent for feedback.
  * The feedback code is the self-contained block at the bottom of this file. The live
  * script has that same block and serves it from its own deployment named "feedback"
@@ -268,11 +270,14 @@ function buildAdminEmail(data, activities, texted) {
 // name and, if they want, an Instagram handle, a link to an Instagram post from a
 // jam, and one photo. Each one is added to the "Feedback" tab of the sheet (the tab
 // is created the first time it is needed) and emailed to the admin address. A photo
-// arrives as an attachment on that email. No text is sent for feedback.
+// is saved to the "Vegas Fire Dancers Feedback Photos" folder in Google Drive, with
+// its link in the sheet's Photo column, and is also attached to the email. No text
+// is sent for feedback.
 
 var FEEDBACK_SHEET_NAME = 'Feedback';
 var FEEDBACK_MAX_CHARS = 1500;
 var FEEDBACK_MAX_PHOTO_B64 = 6000000;  // about 4.5 MB; the page shrinks photos well below this
+var FEEDBACK_PHOTO_FOLDER_NAME = 'Vegas Fire Dancers Feedback Photos';
 var FEEDBACK_HEADERS = ['Timestamp', 'Name', 'Instagram', 'Feedback', 'Characters', 'Instagram Post', 'Photo'];
 
 function handleFeedback(params) {
@@ -301,21 +306,36 @@ function handleFeedback(params) {
 
   var photoSent = !!params.photo;
   var photo = photoSent ? readFeedbackPhoto(params.photo, name) : null;
-  var photoNote = !photoSent ? '' : !photo ? 'Photo could not be read' : 'Attached to the email';
 
-  // The email goes first so the sheet can say whether the photo actually arrived.
+  // The photo goes to Drive and is attached to the email, so one failing doesn't lose it.
+  var photoUrl = '';
+  if (photo) {
+    try {
+      photoUrl = saveFeedbackPhoto(photo);
+    } catch (err) {
+      Logger.log('Saving the feedback photo to Drive failed: ' + err.message);
+    }
+  }
+
+  var emailed = false;
   try {
     var mail = {
       to: CONFIG.ADMIN_EMAIL,
       subject: 'Jam feedback: ' + name + (photo ? ' (photo attached)' : ''),
-      htmlBody: buildFeedbackEmail(name, instagram, feedback, post, photoNote)
+      htmlBody: buildFeedbackEmail(name, instagram, feedback, post,
+        !photoSent ? '' : !photo ? 'Could not be read' :
+        photoUrl ? 'Attached, and saved to Drive: <a href="' + feedbackEscapeHtml(photoUrl) + '">open the photo</a>' : 'Attached to this email (it could not be saved to Drive)')
     };
     if (photo) mail.attachments = [photo];
     MailApp.sendEmail(mail);
+    emailed = true;
   } catch (err) {
     Logger.log('Feedback email failed: ' + err.message);
-    if (photo) photoNote = 'Photo NOT received (email failed)';
   }
+
+  // What the sheet's Photo column says: the Drive link when there is one.
+  var photoNote = !photoSent ? '' : !photo ? 'Photo could not be read' :
+    photoUrl ? photoUrl : emailed ? 'Attached to the email (not saved to Drive)' : 'Photo NOT received';
 
   // One at a time, so two people sending at once can't both try to create the tab.
   var lock = LockService.getScriptLock();
@@ -370,6 +390,39 @@ function readFeedbackPhoto(base64, name) {
   return Utilities.newBlob(bytes, 'image/jpeg', 'jam-photo-' + safe + '.jpg');
 }
 
+// Saves the photo in the feedback photos folder and returns its link. The file is
+// private to this Google account until it is shared from Drive.
+function saveFeedbackPhoto(photo) {
+  var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HHmm');
+  var file = getFeedbackPhotoFolder().createFile(photo);
+  file.setName(stamp + ' ' + photo.getName());
+  return file.getUrl();
+}
+
+// The Drive folder for feedback photos. Its ID is remembered in Script Properties;
+// if the folder was deleted, a new one is made.
+function getFeedbackPhotoFolder() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('FEEDBACK_PHOTO_FOLDER_ID');
+  if (id) {
+    try {
+      var existing = DriveApp.getFolderById(id);
+      if (!existing.isTrashed()) return existing;
+    } catch (err) {
+      Logger.log('Feedback photo folder not found, making a new one: ' + err.message);
+    }
+  }
+  var folder = DriveApp.createFolder(FEEDBACK_PHOTO_FOLDER_NAME);
+  props.setProperty('FEEDBACK_PHOTO_FOLDER_ID', folder.getId());
+  return folder;
+}
+
+// Run this once from the editor after adding the photo code. Google asks for
+// permission to use Drive, then this makes the photo folder and logs its link.
+function setUpFeedbackPhotos() {
+  Logger.log('Feedback photos folder: ' + getFeedbackPhotoFolder().getUrl());
+}
+
 // Anyone can type into the feedback form, so text that Sheets would read as a
 // formula (starting with = + - or @) is stored as plain text instead.
 function feedbackPlainText(value) {
@@ -382,7 +435,7 @@ function feedbackEscapeHtml(value) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function buildFeedbackEmail(name, instagram, feedback, post, photoNote) {
+function buildFeedbackEmail(name, instagram, feedback, post, photoLine) {
   var line = function (label, value) {
     return value ? '<p style="color:#666;margin:0 0 6px">' + label + ': ' + value + '</p>' : '';
   };
@@ -390,7 +443,7 @@ function buildFeedbackEmail(name, instagram, feedback, post, photoNote) {
     '<h2 style="color:#FF4500">Jam feedback from ' + feedbackEscapeHtml(name) + '</h2>' +
     line('Instagram', feedbackEscapeHtml(instagram)) +
     line('Instagram post', post ? '<a href="' + feedbackEscapeHtml(post) + '">' + feedbackEscapeHtml(post) + '</a>' : '') +
-    line('Photo', feedbackEscapeHtml(photoNote)) +
+    line('Photo', photoLine) +
     '<p style="white-space:pre-wrap;line-height:1.5;margin-top:12px">' + feedbackEscapeHtml(feedback) + '</p>' +
     '<p style="margin-top:16px;color:#666">' + feedback.length + ' characters. ' +
     'Saved to the "Feedback" tab of the Vegas Fire Dancers sheet.</p>' +
