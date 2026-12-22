@@ -11,6 +11,13 @@
  *
  * There is no automatic approval, confirmation text or location message any more.
  *
+ * JAM FEEDBACK (feedback.html):
+ * 1. Someone who has been to a jam writes up to 750 characters about it, with their
+ *    name and (optionally) their Instagram handle.
+ * 2. It is added to the "Feedback" tab of the same Google Sheet. The tab is created
+ *    the first time someone sends feedback, so there is nothing to set up by hand.
+ * 3. Caroline gets an email with the feedback. No text is sent for feedback.
+ *
  * UPDATING THE LIVE SCRIPT (the site keeps the same Web App URL):
  * 1. Open the project at https://script.google.com and replace Code.gs with this file.
  * 2. Project Settings > Script Properties, add:
@@ -21,10 +28,13 @@
  * 4. Triggers: delete the old "sendDayBeforeConfirmations" and "onEdit" triggers.
  *    (Both functions are kept below as empty stubs so a leftover trigger does nothing.)
  * 5. Run testAdminText once from the editor to check that the text arrives.
+ * 6. Run testFeedback once to check that a row lands in the "Feedback" tab, then delete that row.
  *
  * SHEET: the "Registrations" tab keeps its existing columns:
  *   Timestamp | Week Date | Week Label | Name | Email | Phone | Activities |
  *   Donations/Sharing | Social Media | Referral | Consent | Status | (older columns unused)
+ * The "Feedback" tab has:
+ *   Timestamp | Name | Instagram | Feedback | Characters
  */
 
 // ===================== CONFIG =====================
@@ -34,6 +44,8 @@ const CONFIG = {
   TWILIO_MESSAGING_SID: 'MGc141149365714dcf2101d99cb36fe788',
   ADMIN_EMAIL: 'caroline@hwtalentllc.com',
   FROM_NAME: 'Vegas Fire Dancers',
+  FEEDBACK_SHEET: 'Feedback',
+  FEEDBACK_MAX_CHARS: 750,
 };
 
 /** Secrets live in Script Properties, never in this file. */
@@ -43,14 +55,18 @@ function getSecret(key) {
 // ==================================================
 
 /**
- * Handle POST requests: the site's request form (JSON) or an incoming text from Twilio.
+ * Handle POST requests: the site's request form (JSON), the feedback form
+ * (form-urlencoded with type=feedback) or an incoming text from Twilio.
  */
 function doPost(e) {
   try {
     const contentType = e.postData.type || '';
 
-    // Twilio sends form-urlencoded; the site's form sends JSON
+    // Twilio and the feedback form send form-urlencoded; the request form sends JSON
     if (contentType.includes('urlencoded')) {
+      if (e.parameter && e.parameter.type === 'feedback') {
+        return handleFeedback(e.parameter);
+      }
       return handleIncomingSMS(e);
     }
 
@@ -136,6 +152,80 @@ function sendAdminText(body) {
 }
 
 /**
+ * Jam feedback from feedback.html: check it, add it to the "Feedback" tab, email Caroline.
+ */
+function handleFeedback(params) {
+  const reply = (obj) => ContentService
+    .createTextOutput(JSON.stringify(Object.assign({ type: 'feedback' }, obj)))
+    .setMimeType(ContentService.MimeType.JSON);
+
+  // The hidden "website" field is only ever filled in by bots. Say thanks and keep nothing.
+  if (params.website) return reply({ success: true });
+
+  const name = String(params.name || '').trim().slice(0, 80);
+  const feedback = String(params.feedback || '').trim();
+  let instagram = String(params.instagram || '').trim().replace(/^@+/, '');
+  instagram = /^[A-Za-z0-9._]{1,30}$/.test(instagram) ? '@' + instagram : '';
+
+  if (!name) return reply({ success: false, error: 'Name is required.' });
+  if (!feedback) return reply({ success: false, error: 'Feedback is required.' });
+  if (feedback.length > CONFIG.FEEDBACK_MAX_CHARS) {
+    return reply({ success: false, error: 'Feedback is over ' + CONFIG.FEEDBACK_MAX_CHARS + ' characters.' });
+  }
+
+  // One at a time, so two people sending at once can't both try to create the tab.
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sheet = getFeedbackSheet();
+    sheet.appendRow([new Date(), asPlainText(name), instagram, asPlainText(feedback), feedback.length]);
+  } finally {
+    lock.releaseLock();
+  }
+
+  try {
+    MailApp.sendEmail({
+      to: CONFIG.ADMIN_EMAIL,
+      subject: 'Jam feedback: ' + name,
+      htmlBody: buildFeedbackEmail(name, instagram, feedback)
+    });
+  } catch (err) {
+    Logger.log('Feedback email failed: ' + err.message);
+  }
+
+  return reply({ success: true });
+}
+
+/**
+ * The "Feedback" tab, created with its header row the first time it is needed.
+ */
+function getFeedbackSheet() {
+  const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  let sheet = ss.getSheetByName(CONFIG.FEEDBACK_SHEET);
+  if (!sheet) {
+    sheet = ss.insertSheet(CONFIG.FEEDBACK_SHEET);
+    sheet.appendRow(['Timestamp', 'Name', 'Instagram', 'Feedback', 'Characters']);
+    sheet.getRange(1, 1, 1, 5).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    sheet.setColumnWidth(1, 150);
+    sheet.setColumnWidth(2, 180);
+    sheet.setColumnWidth(3, 160);
+    sheet.setColumnWidth(4, 640);
+    sheet.getRange('D:D').setWrap(true);
+  }
+  return sheet;
+}
+
+/**
+ * Anyone can type into the feedback form, so text that Sheets would read as a
+ * formula (starting with = + - or @) is stored as plain text instead.
+ */
+function asPlainText(value) {
+  const text = String(value);
+  return /^[=+\-@]/.test(text) ? "'" + text : text;
+}
+
+/**
  * Someone texted the Twilio number. It is not monitored, so say so.
  */
 function handleIncomingSMS(e) {
@@ -209,6 +299,19 @@ function testAdminText() {
   Logger.log(ok ? 'Text accepted by Twilio.' : 'Text NOT sent. Check ADMIN_PHONE, TWILIO_AUTH and the Twilio logs.');
 }
 
+/**
+ * Run this once from the Apps Script editor to check the feedback path.
+ * It adds one row to the "Feedback" tab (delete it afterwards) and emails Caroline.
+ */
+function testFeedback() {
+  const result = handleFeedback({
+    name: 'Test Person',
+    instagram: '@vegasfiredancers',
+    feedback: 'Test feedback from the Apps Script editor. Delete this row.'
+  });
+  Logger.log(result.getContent());
+}
+
 // Stubs for the old approval flow, kept so leftover triggers do nothing instead of failing.
 function onEdit(e) {}
 function sendDayBeforeConfirmations() {}
@@ -240,5 +343,15 @@ function buildAdminEmail(data, activities, texted) {
     '<p style="margin-top:16px;color:#666">' +
     (texted ? 'This request was also texted to you. ' : 'The text did NOT go out, so this email is the only notice. ') +
     'Text them back to approve them and send the location.</p>' +
+    '</div>';
+}
+
+function buildFeedbackEmail(name, instagram, feedback) {
+  return '<div style="font-family:Arial,sans-serif;max-width:500px;margin:0 auto">' +
+    '<h2 style="color:#FF4500">Jam feedback from ' + escapeHtml(name) + '</h2>' +
+    (instagram ? '<p style="color:#666;margin:0 0 12px">Instagram: ' + escapeHtml(instagram) + '</p>' : '') +
+    '<p style="white-space:pre-wrap;line-height:1.5">' + escapeHtml(feedback) + '</p>' +
+    '<p style="margin-top:16px;color:#666">' + feedback.length + ' characters. ' +
+    'Saved to the "Feedback" tab of the Vegas Fire Dancers sheet.</p>' +
     '</div>';
 }

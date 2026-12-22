@@ -42,6 +42,8 @@ This repository hosts the Vegas Fire Dancers website via **GitHub Pages**.
 
 ```
 ├── index.html              # Main website (single-page, logos embedded)
+├── feedback.html           # Jam feedback page (vegasfiredancers.com/feedback)
+├── apps-script-backend.js  # Google Apps Script behind both forms
 ├── README.md               # This file
 ├── CNAME                   # Custom domain (add when ready)
 └── assets/
@@ -96,6 +98,9 @@ The jam rules live in the `#rules` section of `index.html`.
 
 ### Request Form
 The "Request to Come" form posts to the Google Apps Script in `apps-script-backend.js`, which logs the request and texts Caroline. Setup steps are at the top of that file.
+
+### Feedback Page
+`feedback.html` (live at `/feedback`) lets people who have been to a jam leave up to 750 characters about it, with their name and an optional Instagram handle. It explains that the feedback goes to Fund the Flow Arts and asks people to focus on education, safety and community. It posts to the same Google Apps Script, which adds each one to the "Feedback" tab of the Google Sheet (created automatically the first time) and emails Caroline. The character limit is set in two places: `maxlength` and `MAX_CHARS` in `feedback.html`, and `FEEDBACK_MAX_CHARS` in `apps-script-backend.js`.
 
 ### Connect Email Signup
 Replace the `onclick` alert in the signup form with your Mailchimp embed code.
