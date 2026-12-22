@@ -274,9 +274,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&navEl.classList.con
 document.addEventListener('click',e=>{if(navEl.classList.contains('open')&&!navEl.contains(e.target))setMenu(false)});
 window.addEventListener('resize',()=>{if(window.innerWidth>1000)setMenu(false)});
 
-// Feedback form. Posts to the same Google Apps Script as the request form on the
-// home page (apps-script-backend.js), which adds each one to the "Feedback" tab.
-const BACKEND_URL='https://script.google.com/macros/s/AKfycbyXEkom8oRXWVI_A7A-vFirUpiaUOFwycqChqVx3vc5FiRg_Yk9aYCczgbKjxFjbC6B9w/exec';
+// Feedback form. Posts to the same Google Apps Script project as the request form on
+// the home page, which adds each one to the "Feedback" tab of the sheet. It uses its
+// own deployment of that script (named "feedback"), so the request form's deployment
+// did not have to change. If the feedback code in the script is edited, update the
+// "feedback" deployment: Deploy > Manage deployments > feedback > edit > New version.
+const BACKEND_URL='https://script.google.com/macros/s/AKfycby2qwhhpt1Dc2xbCWugjUV4iIq_aoFHvXmtdi7ZcRWu96KJRo1TlBpukwI67F_2wrk_pA/exec';
 const MAX_CHARS=750;
 
 (function(){
