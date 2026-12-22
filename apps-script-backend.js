@@ -12,11 +12,17 @@
  * There is no automatic approval, confirmation text or location message any more.
  *
  * JAM FEEDBACK (feedback.html):
- * 1. Someone who has been to a jam writes up to 750 characters about it, with their
- *    name and (optionally) their Instagram handle.
+ * 1. Someone who has been to a jam writes up to 1,500 characters about it, with their
+ *    name and, if they want, an Instagram handle, a link to an Instagram post from a
+ *    jam, and one photo.
  * 2. It is added to the "Feedback" tab of the same Google Sheet. The tab is created
  *    the first time someone sends feedback, so there is nothing to set up by hand.
- * 3. Caroline gets an email with the feedback. No text is sent for feedback.
+ * 3. Caroline gets an email with the feedback, with the photo attached if there is one.
+ *    No text is sent for feedback.
+ * The feedback code is the self-contained block at the bottom of this file. The live
+ * script has that same block and serves it from its own deployment named "feedback"
+ * (the URL in feedback.html). After editing the block in the live script, update that
+ * deployment: Deploy > Manage deployments > feedback > edit > New version > Deploy.
  *
  * UPDATING THE LIVE SCRIPT (the site keeps the same Web App URL):
  * 1. Open the project at https://script.google.com and replace Code.gs with this file.
@@ -34,7 +40,7 @@
  *   Timestamp | Week Date | Week Label | Name | Email | Phone | Activities |
  *   Donations/Sharing | Social Media | Referral | Consent | Status | (older columns unused)
  * The "Feedback" tab has:
- *   Timestamp | Name | Instagram | Feedback | Characters
+ *   Timestamp | Name | Instagram | Feedback | Characters | Instagram Post | Photo
  */
 
 // ===================== CONFIG =====================
@@ -44,8 +50,6 @@ const CONFIG = {
   TWILIO_MESSAGING_SID: 'MGc141149365714dcf2101d99cb36fe788',
   ADMIN_EMAIL: 'caroline@hwtalentllc.com',
   FROM_NAME: 'Vegas Fire Dancers',
-  FEEDBACK_SHEET: 'Feedback',
-  FEEDBACK_MAX_CHARS: 750,
 };
 
 /** Secrets live in Script Properties, never in this file. */
@@ -152,80 +156,6 @@ function sendAdminText(body) {
 }
 
 /**
- * Jam feedback from feedback.html: check it, add it to the "Feedback" tab, email Caroline.
- */
-function handleFeedback(params) {
-  const reply = (obj) => ContentService
-    .createTextOutput(JSON.stringify(Object.assign({ type: 'feedback' }, obj)))
-    .setMimeType(ContentService.MimeType.JSON);
-
-  // The hidden "website" field is only ever filled in by bots. Say thanks and keep nothing.
-  if (params.website) return reply({ success: true });
-
-  const name = String(params.name || '').trim().slice(0, 80);
-  const feedback = String(params.feedback || '').trim();
-  let instagram = String(params.instagram || '').trim().replace(/^@+/, '');
-  instagram = /^[A-Za-z0-9._]{1,30}$/.test(instagram) ? '@' + instagram : '';
-
-  if (!name) return reply({ success: false, error: 'Name is required.' });
-  if (!feedback) return reply({ success: false, error: 'Feedback is required.' });
-  if (feedback.length > CONFIG.FEEDBACK_MAX_CHARS) {
-    return reply({ success: false, error: 'Feedback is over ' + CONFIG.FEEDBACK_MAX_CHARS + ' characters.' });
-  }
-
-  // One at a time, so two people sending at once can't both try to create the tab.
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const sheet = getFeedbackSheet();
-    sheet.appendRow([new Date(), asPlainText(name), instagram, asPlainText(feedback), feedback.length]);
-  } finally {
-    lock.releaseLock();
-  }
-
-  try {
-    MailApp.sendEmail({
-      to: CONFIG.ADMIN_EMAIL,
-      subject: 'Jam feedback: ' + name,
-      htmlBody: buildFeedbackEmail(name, instagram, feedback)
-    });
-  } catch (err) {
-    Logger.log('Feedback email failed: ' + err.message);
-  }
-
-  return reply({ success: true });
-}
-
-/**
- * The "Feedback" tab, created with its header row the first time it is needed.
- */
-function getFeedbackSheet() {
-  const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
-  let sheet = ss.getSheetByName(CONFIG.FEEDBACK_SHEET);
-  if (!sheet) {
-    sheet = ss.insertSheet(CONFIG.FEEDBACK_SHEET);
-    sheet.appendRow(['Timestamp', 'Name', 'Instagram', 'Feedback', 'Characters']);
-    sheet.getRange(1, 1, 1, 5).setFontWeight('bold');
-    sheet.setFrozenRows(1);
-    sheet.setColumnWidth(1, 150);
-    sheet.setColumnWidth(2, 180);
-    sheet.setColumnWidth(3, 160);
-    sheet.setColumnWidth(4, 640);
-    sheet.getRange('D:D').setWrap(true);
-  }
-  return sheet;
-}
-
-/**
- * Anyone can type into the feedback form, so text that Sheets would read as a
- * formula (starting with = + - or @) is stored as plain text instead.
- */
-function asPlainText(value) {
-  const text = String(value);
-  return /^[=+\-@]/.test(text) ? "'" + text : text;
-}
-
-/**
  * Someone texted the Twilio number. It is not monitored, so say so.
  */
 function handleIncomingSMS(e) {
@@ -299,19 +229,6 @@ function testAdminText() {
   Logger.log(ok ? 'Text accepted by Twilio.' : 'Text NOT sent. Check ADMIN_PHONE, TWILIO_AUTH and the Twilio logs.');
 }
 
-/**
- * Run this once from the Apps Script editor to check the feedback path.
- * It adds one row to the "Feedback" tab (delete it afterwards) and emails Caroline.
- */
-function testFeedback() {
-  const result = handleFeedback({
-    name: 'Test Person',
-    instagram: '@vegasfiredancers',
-    feedback: 'Test feedback from the Apps Script editor. Delete this row.'
-  });
-  Logger.log(result.getContent());
-}
-
 // Stubs for the old approval flow, kept so leftover triggers do nothing instead of failing.
 function onEdit(e) {}
 function sendDayBeforeConfirmations() {}
@@ -346,12 +263,147 @@ function buildAdminEmail(data, activities, texted) {
     '</div>';
 }
 
-function buildFeedbackEmail(name, instagram, feedback) {
+// ===================== JAM FEEDBACK (feedback.html) =====================
+// People who have been to a jam leave up to 1,500 characters about it, with their
+// name and, if they want, an Instagram handle, a link to an Instagram post from a
+// jam, and one photo. Each one is added to the "Feedback" tab of the sheet (the tab
+// is created the first time it is needed) and emailed to the admin address. A photo
+// arrives as an attachment on that email. No text is sent for feedback.
+
+var FEEDBACK_SHEET_NAME = 'Feedback';
+var FEEDBACK_MAX_CHARS = 1500;
+var FEEDBACK_MAX_PHOTO_B64 = 6000000;  // about 4.5 MB; the page shrinks photos well below this
+var FEEDBACK_HEADERS = ['Timestamp', 'Name', 'Instagram', 'Feedback', 'Characters', 'Instagram Post', 'Photo'];
+
+function handleFeedback(params) {
+  var reply = function (obj) {
+    obj.type = 'feedback';
+    return ContentService
+      .createTextOutput(JSON.stringify(obj))
+      .setMimeType(ContentService.MimeType.JSON);
+  };
+
+  // The hidden "website" field is only ever filled in by bots. Say thanks and keep nothing.
+  if (params.website) return reply({ success: true });
+
+  var name = String(params.name || '').trim().slice(0, 80);
+  var feedback = String(params.feedback || '').trim();
+  var instagram = String(params.instagram || '').trim().replace(/^@+/, '');
+  instagram = /^[A-Za-z0-9._]{1,30}$/.test(instagram) ? '@' + instagram : '';
+  var post = String(params.post || '').trim();
+  post = /^https:\/\/www\.instagram\.com\/(?:[A-Za-z0-9._]+\/)?(?:p|reel|reels|tv)\/[A-Za-z0-9_-]+\/?$/.test(post) ? post : '';
+
+  if (!name) return reply({ success: false, error: 'Name is required.' });
+  if (!feedback) return reply({ success: false, error: 'Feedback is required.' });
+  if (feedback.length > FEEDBACK_MAX_CHARS) {
+    return reply({ success: false, error: 'Feedback is over ' + FEEDBACK_MAX_CHARS + ' characters.' });
+  }
+
+  var photoSent = !!params.photo;
+  var photo = photoSent ? readFeedbackPhoto(params.photo, name) : null;
+  var photoNote = !photoSent ? '' : !photo ? 'Photo could not be read' : 'Attached to the email';
+
+  // The email goes first so the sheet can say whether the photo actually arrived.
+  try {
+    var mail = {
+      to: CONFIG.ADMIN_EMAIL,
+      subject: 'Jam feedback: ' + name + (photo ? ' (photo attached)' : ''),
+      htmlBody: buildFeedbackEmail(name, instagram, feedback, post, photoNote)
+    };
+    if (photo) mail.attachments = [photo];
+    MailApp.sendEmail(mail);
+  } catch (err) {
+    Logger.log('Feedback email failed: ' + err.message);
+    if (photo) photoNote = 'Photo NOT received (email failed)';
+  }
+
+  // One at a time, so two people sending at once can't both try to create the tab.
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = getFeedbackSheet();
+    sheet.appendRow([new Date(), feedbackPlainText(name), instagram, feedbackPlainText(feedback), feedback.length, post, photoNote]);
+  } finally {
+    lock.releaseLock();
+  }
+
+  return reply({ success: true });
+}
+
+// The "Feedback" tab, created with its header row the first time it is needed.
+// A tab made before the post link and photo existed gets the two extra headers.
+function getFeedbackSheet() {
+  var ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  var sheet = ss.getSheetByName(FEEDBACK_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(FEEDBACK_SHEET_NAME);
+    sheet.setFrozenRows(1);
+    sheet.setColumnWidth(1, 150);
+    sheet.setColumnWidth(2, 180);
+    sheet.setColumnWidth(3, 160);
+    sheet.setColumnWidth(4, 640);
+    sheet.getRange('D:D').setWrap(true);
+  }
+  var header = sheet.getRange(1, 1, 1, FEEDBACK_HEADERS.length);
+  if (header.getValues()[0].join('|') !== FEEDBACK_HEADERS.join('|')) {
+    header.setValues([FEEDBACK_HEADERS]).setFontWeight('bold');
+    sheet.setColumnWidth(6, 300);
+    sheet.setColumnWidth(7, 190);
+  }
+  return sheet;
+}
+
+// The page always sends a JPEG it has already shrunk. Anything else is dropped
+// rather than attached to an email.
+function readFeedbackPhoto(base64, name) {
+  var data = String(base64 || '');
+  if (!data || data.length > FEEDBACK_MAX_PHOTO_B64) return null;
+  var bytes;
+  try {
+    bytes = Utilities.base64Decode(data);
+  } catch (err) {
+    return null;
+  }
+  // JPEG files start with the bytes FF D8 FF.
+  if (bytes.length < 4 || (bytes[0] & 255) !== 255 || (bytes[1] & 255) !== 216 || (bytes[2] & 255) !== 255) return null;
+  var safe = name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'photo';
+  return Utilities.newBlob(bytes, 'image/jpeg', 'jam-photo-' + safe + '.jpg');
+}
+
+// Anyone can type into the feedback form, so text that Sheets would read as a
+// formula (starting with = + - or @) is stored as plain text instead.
+function feedbackPlainText(value) {
+  var text = String(value);
+  return /^[=+\-@]/.test(text) ? "'" + text : text;
+}
+
+function feedbackEscapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function buildFeedbackEmail(name, instagram, feedback, post, photoNote) {
+  var line = function (label, value) {
+    return value ? '<p style="color:#666;margin:0 0 6px">' + label + ': ' + value + '</p>' : '';
+  };
   return '<div style="font-family:Arial,sans-serif;max-width:500px;margin:0 auto">' +
-    '<h2 style="color:#FF4500">Jam feedback from ' + escapeHtml(name) + '</h2>' +
-    (instagram ? '<p style="color:#666;margin:0 0 12px">Instagram: ' + escapeHtml(instagram) + '</p>' : '') +
-    '<p style="white-space:pre-wrap;line-height:1.5">' + escapeHtml(feedback) + '</p>' +
+    '<h2 style="color:#FF4500">Jam feedback from ' + feedbackEscapeHtml(name) + '</h2>' +
+    line('Instagram', feedbackEscapeHtml(instagram)) +
+    line('Instagram post', post ? '<a href="' + feedbackEscapeHtml(post) + '">' + feedbackEscapeHtml(post) + '</a>' : '') +
+    line('Photo', feedbackEscapeHtml(photoNote)) +
+    '<p style="white-space:pre-wrap;line-height:1.5;margin-top:12px">' + feedbackEscapeHtml(feedback) + '</p>' +
     '<p style="margin-top:16px;color:#666">' + feedback.length + ' characters. ' +
     'Saved to the "Feedback" tab of the Vegas Fire Dancers sheet.</p>' +
     '</div>';
+}
+
+// Run this once from the editor to check the feedback path. It adds one row to
+// the "Feedback" tab (delete it afterwards) and sends one email.
+function testFeedback() {
+  var result = handleFeedback({
+    name: 'Test Person',
+    instagram: '@vegasfiredancers',
+    feedback: 'Test feedback from the Apps Script editor. Delete this row.'
+  });
+  Logger.log(result.getContent());
 }

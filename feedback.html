@@ -89,7 +89,7 @@ section{padding:5rem 2rem}
 .reg-form label{display:block;font-family:var(--fm);font-size:.65rem;letter-spacing:.12em;text-transform:uppercase;color:var(--gray);margin-bottom:.3rem;margin-top:1rem}
 .reg-form label .opt{color:var(--gray);opacity:.75;letter-spacing:.08em}
 .reg-form input[type="text"],.reg-form textarea{width:100%;padding:.7rem 1rem;background:var(--charcoal);border:1px solid var(--dim);color:var(--pure);font-family:var(--fb);font-size:1rem;border-radius:2px;outline:none;transition:border .3s;box-sizing:border-box}
-.reg-form textarea{min-height:230px;line-height:1.6;resize:vertical;display:block}
+.reg-form textarea{min-height:280px;line-height:1.6;resize:vertical;display:block}
 .reg-form input:focus,.reg-form textarea:focus{border-color:var(--ember)}
 .reg-form input:focus-visible,.reg-form textarea:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 .reg-form input::placeholder,.reg-form textarea::placeholder{color:var(--gray)}
@@ -101,6 +101,16 @@ section{padding:5rem 2rem}
 .counter.full{color:var(--ember)}
 .field-err{display:none;color:var(--flame);font-size:.82rem;line-height:1.5;margin-top:.35rem}
 .field-err.show{display:block}
+.reg-form input[type="file"]{display:block;width:100%;padding:.6rem;background:var(--charcoal);border:1px dashed var(--dim);border-radius:2px;color:var(--gray);font-family:var(--fb);font-size:.9rem;cursor:pointer}
+.reg-form input[type="file"]::file-selector-button{margin-right:.8rem;padding:.45rem 1rem;background:transparent;color:var(--pure);border:1px solid var(--dim);border-radius:2px;font-family:var(--fd);font-weight:600;font-size:.9rem;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:all .25s}
+.reg-form input[type="file"]::file-selector-button:hover{border-color:var(--ember);color:var(--ember)}
+.photo-preview{display:none;align-items:center;gap:1rem;margin-top:.6rem;padding:.6rem;background:var(--charcoal);border:1px solid var(--dim);border-radius:2px}
+.photo-preview.show{display:flex}
+.photo-preview img{width:84px;height:84px;object-fit:cover;border-radius:2px;flex-shrink:0;background:var(--black)}
+.photo-preview .pname{display:block;color:var(--white);font-size:.9rem;line-height:1.4;word-break:break-word}
+.link-btn{background:none;border:none;padding:.3rem 0;color:var(--amber);font-family:var(--fb);font-size:.85rem;text-decoration:underline;cursor:pointer}
+.link-btn:hover{color:var(--flame)}
+.field-hint.block{display:block;margin-top:.4rem}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .share-note{margin-top:1.5rem;padding:1rem;background:rgba(255,69,0,.05);border:1px solid var(--dim);border-radius:2px;font-size:.82rem;color:var(--gray);line-height:1.6}
 .share-note strong{color:var(--amber)}
@@ -218,20 +228,33 @@ section{padding:3rem 1.2rem}
 <p class="field-err" id="fb-ig-err" role="alert">Instagram handles only use letters, numbers, periods and underscores. Or leave this blank.</p>
 
 <label for="fb-text">Your Experience at the Sunday Fire Jams *</label>
-<textarea id="fb-text" name="feedback" maxlength="750" required placeholder="What did you learn? How did the safety setup feel? What does this community mean to you?" aria-describedby="fb-text-hint fb-text-err"></textarea>
+<textarea id="fb-text" name="feedback" maxlength="1500" required placeholder="What did you learn? How did the safety setup feel? What does this community mean to you?" aria-describedby="fb-text-hint fb-text-err"></textarea>
 <div class="field-meta">
-<span class="field-hint" id="fb-text-hint">750 characters max. A few honest sentences is perfect.</span>
-<span class="counter" id="fbCount" aria-hidden="true">0 / 750</span>
+<span class="field-hint" id="fb-text-hint">1,500 characters max. A few honest sentences is perfect.</span>
+<span class="counter" id="fbCount" aria-hidden="true">0 / 1500</span>
 </div>
 <p class="sr-only" id="fbCountLive" aria-live="polite"></p>
 <p class="field-err" id="fb-text-err" role="alert">Please write a few words about your experience.</p>
+
+<label for="fb-post">Link to an Instagram Post from a Jam <span class="opt">(optional)</span></label>
+<input type="text" id="fb-post" name="post" inputmode="url" placeholder="https://www.instagram.com/p/..." autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="300" aria-describedby="fb-post-err">
+<p class="field-err" id="fb-post-err" role="alert">That doesn't look like a link to an Instagram post or reel. Copy it from the post's Share menu, or leave this blank.</p>
+
+<label for="fb-photo">Photo from a Jam <span class="opt">(optional)</span></label>
+<input type="file" id="fb-photo" name="photo" accept="image/*" aria-describedby="fb-photo-hint fb-photo-err">
+<div class="photo-preview" id="photoPreview">
+<img id="photoThumb" alt="Preview of the photo you chose">
+<div><span class="pname" id="photoName"></span><button type="button" class="link-btn" id="photoRemove">Remove photo</button></div>
+</div>
+<span class="field-hint block" id="fb-photo-hint">One photo. Please only share a photo you took or have permission to share.</span>
+<p class="field-err" id="fb-photo-err" role="alert"></p>
 
 <div class="hp" aria-hidden="true">
 <label for="fb-website">Leave this field empty</label>
 <input type="text" id="fb-website" name="website" tabindex="-1" autocomplete="off">
 </div>
 
-<p class="share-note"><strong>Where this goes:</strong> by sending this, you're letting Caroline share your words, your name and your Instagram handle (if you add one) with Fund the Flow Arts as part of the Vegas Fire Dancers grant.</p>
+<p class="share-note"><strong>Where this goes:</strong> by sending this, you're letting Caroline share your words and your name, plus your Instagram handle, post link and photo if you add them, with Fund the Flow Arts as part of the Vegas Fire Dancers grant.</p>
 
 <p class="form-err" id="fbError" role="alert"></p>
 <button class="btn-p" id="fbSubmit" type="submit">Send Feedback</button>
@@ -280,7 +303,9 @@ window.addEventListener('resize',()=>{if(window.innerWidth>1000)setMenu(false)})
 // did not have to change. If the feedback code in the script is edited, update the
 // "feedback" deployment: Deploy > Manage deployments > feedback > edit > New version.
 const BACKEND_URL='https://script.google.com/macros/s/AKfycby2qwhhpt1Dc2xbCWugjUV4iIq_aoFHvXmtdi7ZcRWu96KJRo1TlBpukwI67F_2wrk_pA/exec';
-const MAX_CHARS=750;
+const MAX_CHARS=1500;
+const PHOTO_MAX_EDGE=1600;      // photos are shrunk to this many pixels on the long side before sending
+const PHOTO_MAX_B64=4000000;    // about 3 MB once shrunk; the script refuses anything much larger
 
 (function(){
   const form=document.getElementById('fbForm');
@@ -289,7 +314,12 @@ const MAX_CHARS=750;
   const textEl=document.getElementById('fb-text');
   const count=document.getElementById('fbCount');
   const countLive=document.getElementById('fbCountLive');
+  const postEl=document.getElementById('fb-post');
+  const photoEl=document.getElementById('fb-photo');
+  const photoPreview=document.getElementById('photoPreview');
+  const photoErr=document.getElementById('fb-photo-err');
   const btn=document.getElementById('fbSubmit');
+  let photo=null,photoPending=null;   // photo = the shrunk JPEG as base64, once it is ready
   const formErr=document.getElementById('fbError');
   let lastAnnounced='';
 
@@ -311,6 +341,69 @@ const MAX_CHARS=750;
     return /^[A-Za-z0-9._]{1,30}$/.test(h)?h:null;
   }
 
+  // Accepts post and reel links, with or without a username or "share" in front, and drops tracking
+  // extras after the "?". Returns '' for blank and null if it isn't an Instagram post link.
+  function cleanPostLink(raw){
+    let u=raw.trim();
+    if(!u)return '';
+    if(!/^https?:\/\//i.test(u))u='https://'+u;
+    u=u.replace(/[?#].*$/,'').replace(/^https?:\/\/(www\.|m\.)?instagram\.com\//i,'https://www.instagram.com/');
+    return /^https:\/\/www\.instagram\.com\/(?:[A-Za-z0-9._]+\/)?(?:p|reel|reels|tv)\/[A-Za-z0-9_-]+\/?$/.test(u)?u:null;
+  }
+
+  function setPhotoErr(msg){
+    photoErr.textContent=msg;
+    photoErr.classList.toggle('show',!!msg);
+    photoEl.setAttribute('aria-invalid',msg?'true':'false');
+  }
+
+  function clearPhoto(){
+    photo=null;photoEl.value='';
+    photoPreview.classList.remove('show');
+    document.getElementById('photoThumb').removeAttribute('src');
+  }
+
+  // Phone photos are several MB each. Shrinking one in the browser first keeps the upload quick
+  // and turns every format the browser can open into a plain JPEG.
+  function shrinkPhoto(file){
+    return new Promise((resolve,reject)=>{
+      const url=URL.createObjectURL(file),img=new Image();
+      img.onload=()=>{
+        try{
+          const scale=Math.min(1,PHOTO_MAX_EDGE/Math.max(img.naturalWidth,img.naturalHeight));
+          const c=document.createElement('canvas');
+          c.width=Math.max(1,Math.round(img.naturalWidth*scale));
+          c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+          const g=c.getContext('2d');
+          g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+          g.drawImage(img,0,0,c.width,c.height);
+          let data=c.toDataURL('image/jpeg',.85);
+          if(data.length>PHOTO_MAX_B64)data=c.toDataURL('image/jpeg',.6);
+          URL.revokeObjectURL(url);
+          data.length>PHOTO_MAX_B64||data.indexOf('data:image/jpeg;base64,')!==0?reject(new Error('size')):resolve(data);
+        }catch(err){URL.revokeObjectURL(url);reject(err)}
+      };
+      img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('read'))};
+      img.src=url;
+    });
+  }
+
+  photoEl.addEventListener('change',()=>{
+    const file=photoEl.files&&photoEl.files[0];
+    setPhotoErr('');photo=null;photoPreview.classList.remove('show');
+    if(!file)return;
+    photoPending=shrinkPhoto(file).then(data=>{
+      photo=data.split(',')[1];
+      document.getElementById('photoThumb').src=data;
+      document.getElementById('photoName').textContent=file.name;
+      photoPreview.classList.add('show');
+    }).catch(()=>{
+      clearPhoto();
+      setPhotoErr("We couldn't read that photo. Try a JPG or PNG, or send your feedback without one.");
+    }).then(()=>{photoPending=null});
+  });
+  document.getElementById('photoRemove').addEventListener('click',()=>{clearPhoto();setPhotoErr('');photoEl.focus()});
+
   function setErr(el,errId,bad){
     el.setAttribute('aria-invalid',bad?'true':'false');
     document.getElementById(errId).classList.toggle('show',bad);
@@ -324,20 +417,24 @@ const MAX_CHARS=750;
   textEl.addEventListener('input',()=>{updateCount();if(textEl.value.trim())setErr(textEl,'fb-text-err',false)});
   nameEl.addEventListener('input',()=>{if(nameEl.value.trim())setErr(nameEl,'fb-name-err',false)});
   igEl.addEventListener('input',()=>{if(cleanHandle(igEl.value)!==null)setErr(igEl,'fb-ig-err',false)});
+  postEl.addEventListener('input',()=>{if(cleanPostLink(postEl.value)!==null)setErr(postEl,'fb-post-err',false)});
   updateCount();
 
-  form.addEventListener('submit',e=>{
+  form.addEventListener('submit',async e=>{
     e.preventDefault();
     showFormErr('');
+    if(photoPending)await photoPending;
     const name=nameEl.value.trim();
     const feedback=textEl.value.trim();
     const handle=cleanHandle(igEl.value);
+    const post=cleanPostLink(postEl.value);
 
-    const badName=!name,badIg=handle===null,badText=!feedback||feedback.length>MAX_CHARS;
+    const badName=!name,badIg=handle===null,badText=!feedback||feedback.length>MAX_CHARS,badPost=post===null;
     setErr(nameEl,'fb-name-err',badName);
     setErr(igEl,'fb-ig-err',badIg);
     setErr(textEl,'fb-text-err',badText);
-    if(badName||badIg||badText){(badName?nameEl:badIg?igEl:textEl).focus();return}
+    setErr(postEl,'fb-post-err',badPost);
+    if(badName||badIg||badText||badPost){(badName?nameEl:badIg?igEl:badText?textEl:postEl).focus();return}
 
     const done=()=>{
       form.style.display='none';
@@ -354,7 +451,8 @@ const MAX_CHARS=750;
     const fail=msg=>{showFormErr(msg);btn.disabled=false;btn.textContent='Send Feedback'};
 
     // Sent as a regular form post (not JSON) so the script can tell it apart from a jam request.
-    const body=new URLSearchParams({type:'feedback',name:name,instagram:handle?'@'+handle:'',feedback:feedback});
+    const body=new URLSearchParams({type:'feedback',name:name,instagram:handle?'@'+handle:'',feedback:feedback,post:post});
+    if(photo)body.append('photo',photo);
     fetch(BACKEND_URL,{method:'POST',body:body})
       .then(r=>r.json())
       .then(res=>{
